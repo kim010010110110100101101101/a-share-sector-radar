@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-from refresh import match_snapshot, apply_kline  # noqa: E402
+from refresh import match_snapshot, apply_kline, add_summary  # noqa: E402
 from snapshot import parse_page  # noqa: E402
 
 
@@ -17,6 +17,21 @@ class QuotesTest(unittest.TestCase):
         self.assertEqual(parse_page(html), [101, 66.6, 941, -4.5, 5, 3, 100, 1])
         with self.assertRaises(ValueError):
             parse_page(html.replace("1.00%", "8.00%"))
+
+    def test_unverified_summary_and_preservation(self):
+        day = "20261228"
+        h = {(day, k): [100, 20, 1, None, None, None, "K", None] for k in "abc"}
+        entries = {k: {"199112": 2.0, "zjjlr": -5} for k in "abcd"}
+        shots = {k: [101, 20, 1, None, None, None, 100, 2.0] for k in "abc"}
+        shots["a"][7] = 0.0
+        add_summary(h, day, set("abcd"), entries, shots)
+        self.assertNotIn((day, "d"), h)
+        shots["a"][7] = 2.0
+        add_summary(h, day, set("abcd"), entries, shots)
+        self.assertEqual(h[day, "d"][6:], ["S", 2.0])
+        self.assertEqual(h[day, "a"][0], 100)
+        apply_kline(h, [day], "d", [(day, 102, 1000000, 500000000)])
+        self.assertEqual(h[day, "d"], [102, 5, 1, -5, None, None, "K", None])
 
     def test_no_stale_or_future(self):
         h = {("20261225", "1"): [100, 10, 1, None, None, None, "A", None]}

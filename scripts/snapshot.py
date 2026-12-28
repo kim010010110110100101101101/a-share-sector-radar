@@ -1,6 +1,5 @@
 """Fetch dated index closes and the matching public sector snapshots."""
 
-import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -72,15 +71,13 @@ def parse_page(html):
     ]
 
 
-def collect(catalog, skip=()):
+def collect(catalog):
     data = {}
     for board in catalog:
         code = board["code"]
-        if code in skip:
-            continue
         kind = "thshy" if board["kind"] == "industry" else "gn"
         try:
-            name, actual, html = source.detail(kind, board["cid"])
+            _, actual, html = source.detail(kind, board["cid"])
             if code != actual:
                 raise ValueError("code changed")
             data[code] = parse_page(html)
@@ -95,21 +92,3 @@ def collect(catalog, skip=()):
             ):
                 break
     return data
-
-
-def fetch():
-    catalog = json.loads(CATALOG.read_text("utf8"))
-    calendar = benchmark()
-    day = max(calendar)
-    print("沪深 300 最新收盘", day, flush=True)
-    if day != session_date() or datetime.now(TZ).hour < 16:
-        return
-    data = collect(catalog)
-    print("收盘快照", len(data), "/", len(catalog))
-    Path(".cache/snapshot.json").write_text(
-        json.dumps({"day": day, "data": data}, allow_nan=False), "utf8"
-    )
-
-
-if __name__ == "__main__":
-    fetch()

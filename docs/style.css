@@ -670,7 +670,7 @@ body:has(dialog[open]) {
   gap: 9px;
   margin: 18px 0 26px;
 }
-.periodgrid div {
+.periodgrid button {
   padding: 12px;
   border-radius: 10px;
   background: var(--faint);
@@ -987,7 +987,7 @@ dd {
   .periodgrid {
     gap: 5px;
   }
-  .periodgrid div {
+  .periodgrid button {
     padding: 9px 6px;
     font-size: 12px;
   }
@@ -1067,4 +1067,35 @@ dd {
   .filterleft .seg:nth-child(2) button {
     min-height: 34px;
   }
+}
+.periodgrid button {
+  text-align: left;
+}
+.periodgrid button:hover {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.scrollDetail {
+  overflow-x: auto;
+}
+.recent button {
+  color: var(--brand);
+  min-height: 35px;
+}
+.recent button:hover {
+  text-decoration: underline;
+}
+.detailchart:has(> .quiet) {
+  padding: 32px;
+  text-align: center;
+  background: none;
+}
+@media (max-width: 480px) {
+  .recent :is(th, td) {
+    font-size: 11.5px;
+    padding: 0 3px;
+  }
+}
+.chartkey {
+  font-size: 12px;
+  margin-top: 6px;
 }

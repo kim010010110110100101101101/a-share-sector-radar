@@ -98,3 +98,30 @@ test('published dataset invariants, rank uniqueness and bounds', () => {
     }
   }
 });
+
+test('screening uses the selected date, prior ranks and available references only', () => {
+  const ds = Array.from({ length: 64 }, (_, i) =>
+    new Date(Date.UTC(2026, 7, 1 + i)).toISOString().slice(0, 10).replaceAll('-', ''),
+  );
+  const rows = [...Array(60).fill(100), 101, 103, 106, 110];
+  const one = board(
+    'a',
+    rows.map((v, i) => row(v, 1, i === 63 ? 15 : 5)),
+  );
+  const cmp = (key, rate) =>
+    board(
+      key,
+      Array.from({ length: 64 }, (_, i) => row(100 * Math.pow(1 + rate, i))),
+    );
+  const engine = R.engine({
+    dates: ds,
+    ref: ds.map(() => 100),
+    boards: [one, cmp('b', 0.015), cmp('c', 0.025), cmp('d', 0.035)],
+  });
+  const selected = engine.period(63, 0, true).byCode.get('a');
+  for (const mode of ['rise', 'volume', 'climb'])
+    assert.ok(engine.screen(selected, mode, 63, true), mode);
+  assert.equal(engine.screen(selected, 'volume', 62, true), false);
+  assert.equal(engine.screen(selected, 'rise', 15, true), false);
+  assert.equal(engine.screen(selected, 'turn', 63, true), false);
+});

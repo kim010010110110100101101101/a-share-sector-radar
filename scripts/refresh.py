@@ -5,6 +5,7 @@ import csv
 import json
 import math
 import os
+import tempfile
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -97,16 +98,15 @@ def directory(catalog):
     return sorted(current.values(), key=lambda b: b["code"])
 
 
-def load_archive(history, dates, allowed, local=False):
+def load_archive(history, dates, allowed):
     import pyarrow.parquet as pq
 
     file = source.CACHE / "ths_daily.parquet"
-    if not local:
-        with requests.get(ARCHIVE, timeout=85, stream=True) as resp:
-            resp.raise_for_status()
-            with file.open("wb") as out:
-                for chunk in resp.iter_content(512 * 1024):
-                    out.write(chunk)
+    with requests.get(ARCHIVE, timeout=85, stream=True) as resp:
+        resp.raise_for_status()
+        with file.open("wb") as out:
+            for chunk in resp.iter_content(512 * 1024):
+                out.write(chunk)
     names = ["trade_date", "ts_code", "close", "vol", "avg_price"]
     archive = pq.ParquetFile(file)
     for batch in archive.iter_batches(columns=names, batch_size=10000):
@@ -269,13 +269,8 @@ def bars_for(key, part):
     ]
 
 
-def supplement(history, dates, catalog, local):
+def supplement(history, dates, catalog):
     target = max(dates)
-    if local:
-        for path in source.CACHE.glob("bk_*-*.js"):
-            key, part = path.stem.split("-")
-            apply_kline(history, dates, key[3:], bars_for(key, part))
-        return
     ids = [b["code"] for b in catalog]
     missing = [k for k in ids if (target, k) not in history]
     limited = [
@@ -307,11 +302,6 @@ def supplement(history, dates, catalog, local):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--local",
-        action="store_true",
-        help="Use the current cache during local import only",
-    )
-    parser.add_argument(
         "--fast", action="store_true", help="Reconcile published archive only"
     )
     args = parser.parse_args()
@@ -319,12 +309,8 @@ def main():
     history = read_history()
     dates = get_ref()
     notes = []
-    if not args.local:
-        for pattern in ["*.htm", "bk_*-*.js"]:
-            for file in source.CACHE.glob(pattern):
-                file.unlink()
-        if not args.fast:
-            catalog = directory(catalog)
+    if not args.fast:
+        catalog = directory(catalog)
     calendar_ok = True
     try:
         ref = benchmark()
@@ -340,7 +326,7 @@ def main():
     days = sorted(dates)
     target = days[-1]
     try:
-        load_archive(history, dates, allowed, args.local)
+        load_archive(history, dates, allowed)
     except Exception as exc:
         print("补录不可用", exc)
         notes.append("日线归档暂不可用")
@@ -357,32 +343,19 @@ def main():
             for (d, k), v in history.items()
             if d == target and v[3] is not None and v[6] in ("D", "K")
         }
-        if args.local:
-            local = [
-                b for b in catalog if (source.CACHE / (b["cid"] + ".htm")).exists()
-            ]
-            shots = collect(local)
-            imported = source.CACHE / "snapshot.json"
-            if imported.exists():
-                extra = json.loads(imported.read_text("utf8"))
-                if extra["day"] == target:
-                    shots.update(extra["data"])
-        else:
-            anchors = set(list(summary)[:5])
-            pending = [
-                b
-                for b in catalog
-                if b["code"] not in known and b["code"] not in anchors
-            ]
-            pending.sort(
-                key=lambda b: (
-                    b["code"] in summary,
-                    b["kind"] != "industry",
-                    (target, b["code"]) in history,
-                )
+        anchors = set(list(summary)[:5])
+        pending = [
+            b for b in catalog if b["code"] not in known and b["code"] not in anchors
+        ]
+        pending.sort(
+            key=lambda b: (
+                b["code"] in summary,
+                b["kind"] != "industry",
+                (target, b["code"]) in history,
             )
-            pending = [b for b in catalog if b["code"] in anchors] + pending
-            shots = collect(pending[:68])
+        )
+        pending = [b for b in catalog if b["code"] in anchors] + pending
+        shots = collect(pending[:68])
         good = sum(
             match_snapshot(history, days, k, row)
             for k, row in shots.items()
@@ -390,7 +363,7 @@ def main():
         )
         if good >= 3 and summary:
             add_summary(history, target, allowed, summary, shots)
-        supplement(history, dates, catalog, args.local)
+        supplement(history, dates, catalog)
     counts = defaultdict(int)
     for d, _ in history:
         counts[d] += 1
@@ -424,4 +397,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Scope the cache to one run. Never reuse an undated detail page from yesterday.
+    with tempfile.TemporaryDirectory(prefix="sector-") as tmp:
+        source.CACHE = Path(tmp)
+        main()

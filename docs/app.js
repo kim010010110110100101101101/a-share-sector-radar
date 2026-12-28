@@ -100,7 +100,7 @@
   function readHash() {
     const wanted = location.hash.substring(1);
     page = Object.hasOwn(names, wanted) ? wanted : 'home';
-    if (page in labels) kind = page;
+    if (Object.hasOwn(labels, page)) kind = page;
     q = '';
     show = 40;
     signal = '';
@@ -238,7 +238,7 @@
   }
   function overview() {
     return `<div class="cards">${summary('industry')}${summary('concept')}
-    <section class="card breadth"><div class="row"><h3>沪深 300</h3><span class="muted">近 20 日走势</span></div>
+    <section class="card breadth"><div class="row"><h3>沪深 300</h3><span class="muted">近 ${Math.min(20, end + 1)} 日走势</span></div>
     <div class="count"><strong>${n(ref[end])}</strong>${color(current.indexRet)}</div>
     ${spark(ref.slice(Math.max(0, end - 19), end + 1))}</section></div>
     <div class="twins">${topPanel('industry')}${topPanel('concept')}</div>
@@ -247,13 +247,13 @@
   const toggles = () => axis('kind', Object.entries(labels), kind);
   const changeFields = ['pct', 'excess', 'net', 'drawdown'];
   const headers = {
-    rank: '排名',
+    rank: '涨幅排名',
     name: '板块名称',
     pct: '涨跌幅',
     move: '名次变化',
     amount: '成交额 / 亿',
     volume: '成交量 / 万手',
-    excess: '超额 / 点',
+    excess: '超额 / 百分点',
     net: '净流入 / 亿',
     rises: '上涨天数',
     ratio: '成交额倍数',
@@ -311,7 +311,12 @@
         (s.name.toLowerCase().includes(needle) || s.code.includes(needle)) &&
         E.screen(s, signal, end, rolling),
     );
-    const val = (s) => cell(s, sort, true);
+    const val = (s) => {
+      const v = Radar.periods.includes(sort)
+        ? E.period(end, Radar.periods.indexOf(sort), rolling).byCode.get(s.code).pct
+        : s[sort];
+      return v ?? '';
+    };
     ordered.sort((a, b) => {
       const x = val(a),
         y = val(b);
@@ -373,15 +378,14 @@
   function modal(title, html) {
     $('#drawer h2').textContent = title;
     $('.dialog-body').innerHTML = html;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
-  function detail(code, at = end) {
-    const pack = E.ranked(at, p, rolling),
+  function detail(code, at = end, selected = p) {
+    const pack = E.ranked(at, selected, rolling),
       s = pack.byCode.get(code),
       b = s.board,
-      t = b.rows[at],
-      start = Math.max(0, at - 59);
+      t = b.rows[at];
     const labelsByMode = rolling ? rolls : terms;
     const stats = [
       ['当日收盘', n(t?.[0], 3)],
@@ -391,7 +395,24 @@
       ['超额', unit(s.excess, ' 个百分点')],
       ['上涨天数', finite(s.rises) ? s.rises + ' / ' + pack.range.days : '—'],
     ];
-    const trend = b.rows.slice(start, at + 1).map((r) => r?.[0]);
+    const points = E.trail(at, selected, rolling, [60, 26, 12, 8][selected]);
+    const timeline = points.map((pt) => pt.range.end).reverse();
+    const trend = timeline.map((i) => b.rows[i]?.[0]);
+    const prices = trend.filter(finite);
+    const bounds =
+      prices.length > 1 ? `最低 ${n(Math.min(...prices))}　最高 ${n(Math.max(...prices))}` : '';
+    const measure = rolling ? rolls[selected] + '区间' : ['日', '周', '月', '季'][selected];
+    const trendTitle = rolling ? `每 ${Radar.windows[selected]} 个交易日收盘` : `${measure}收盘走势`;
+    const recent = points.slice(0, 10).map((pt) => {
+      const i = pt.range.end,
+        r = pt.byCode.get(code);
+      const isEstimate = b.rows.slice(pt.range.base + 1, i + 1).some((v) => v?.[6] === 'A');
+      const date =
+        dates[i].slice(0, 4) === dates[at].slice(0, 4)
+          ? narrow(dates[i])
+          : dateLabel(dates[i]).slice(2).replaceAll('-', '/');
+      return `<tr><td><button data-jump="${i}">${date}</button></td><td>${color(r.pct)}</td><td>${r.rank ?? '—'}</td><td>${isEstimate && finite(r.amount) ? '≈' : ''}${n(r.amount)}</td><td>${color(r.net, '')}</td></tr>`;
+    });
     modal(
       b.name,
       `<div class="row"><span class="muted">${labels[b.kind]} · ${code} · ${dateLabel(dates[at])}</span>
@@ -399,22 +420,18 @@
     <div class="periodgrid">${labelsByMode
       .map((l, i) => {
         const row = E.period(at, i, rolling).byCode.get(code);
-        return `<div class="${p === i ? 'selected' : ''}">${l}<b>${color(row.pct)}</b><small>${row.rank ? '第 ' + row.rank + ' 名' : '暂无排名'}</small></div>`;
+        return `<button data-detail-period="${i}" data-date-index="${at}" data-code="${code}" aria-pressed="${selected === i}" class="${selected === i ? 'selected' : ''}">${l}<b>${color(row.pct)}</b><small>${row.rank ? '第 ' + row.rank + ' 名' : '暂无排名'}</small></button>`;
       })
       .join('')}</div>
-    <div class="row"><h3>近 ${trend.length} 个交易日收盘</h3><span class="muted">${trend.some((v) => !finite(v)) ? '缺数处断开' : ''}</span></div>
-    <div class="detailchart">${spark(trend, true)}</div><div class="row muted"><span>${dateLabel(dates[start])}</span><span>${dateLabel(dates[at])}</span></div>
-    <h3 class="sub">${periodName()}统计</h3>
+    <div class="row"><h3>${trendTitle}</h3><span class="muted">${timeline.length} 期${trend.some((v) => !finite(v)) ? ' · 缺数处断开' : ''}</span></div>
+    <div class="chartkey muted">${bounds}</div>
+    <div class="detailchart">${spark(trend, true)}</div><div class="row muted"><span>${timeline.length ? dateLabel(dates[timeline[0]]) : ''}</span><span>${dateLabel(dates[at])}</span></div>
+    <h3 class="sub">${labelsByMode[selected]}统计</h3>
     <dl>${stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <p class="footnote">${s.summary ? '部分日期仅有公布的涨跌幅，缺少收盘点位，区间回报按日复合。' : ''}${s.estimated ? '历史成交额或其对比基期含均价估算。' : ''} 缺数显示为 —。</p>
-    <div class="row"><h3>近期交易</h3>${at !== end ? `<button class="plain" data-jump="${at}">切换到此日</button>` : ''}</div>
-    <table class="recent"><thead><tr><th>日期</th><th>涨跌幅</th><th>成交额 / 亿</th><th>净流入 / 亿</th></tr></thead>
-    <tbody>${Array.from({ length: Math.min(10, at) }, (_, i) => at - i)
-      .map(
-        (i) =>
-          `<tr><td>${narrow(dates[i])}</td><td>${color(Radar.change(b.rows, i))}</td><td>${b.rows[i]?.[6] === 'A' ? '≈' : ''}${n(b.rows[i]?.[1])}</td><td>${color(b.rows[i]?.[3], '')}</td></tr>`,
-      )
-      .join('')}</tbody></table>`,
+    <div class="row"><h3>分期明细</h3>${at !== end ? `<button class="plain" data-jump="${at}">切换到此日</button>` : '<span class="footnote">点选日期回看全市场</span>'}</div>
+    <div class="scrollDetail"><table class="recent"><thead><tr><th>期末</th><th>涨跌幅</th><th>排名</th><th>成交额 / 亿</th><th>净流入 / 亿</th></tr></thead>
+    <tbody>${recent.join('')}</tbody></table></div>`,
     );
   }
   function help() {
@@ -424,16 +441,16 @@
       '数据与统计口径',
       `<div class="info">
     <h3>更新状态</h3><p>检查时间为北京时间 ${esc(status.checked.slice(0, 16).replace('T', ' '))}，目标交易日 ${dateLabel(status.target)}，已收录 ${status.count} / ${status.total} 个板块。${status.notes.map(esc).join('。')}</p>
-    <p>当前日期 ${dateLabel(dates[end])} · ${Object.entries(types)
+    <p>所选交易日 ${dateLabel(dates[end])} · ${Object.entries(types)
       .map(([k, v]) => v + ' ' + boards.filter((b) => b.rows[end]?.[6] === k).length)
       .join(' · ')}</p>
     <p>实际参与排名的行业有 ${current.industry.length} 个，概念有 ${current.concept.length} 个。按当前跟踪名单复盘，无法还原历史上每次成分调整和修订。</p>
     ${unranked.length ? `<details><summary>未参与本期排名的板块（${unranked.length}）</summary><p>${unranked.map((b) => esc(b.name)).join('、')}</p></details>` : ''}
     <h3>区间计算</h3><p>自然周从周一开始，月和季度按公历划分，统计至所选交易日。滚动周期分别取 1、5、20、60 个交易日。区间回报以期初前一交易日收盘为基准。日涨跌优先采用已公布数值。只有汇总涨幅的交易日，如缺区间端点收盘价则按日复合。缺少日行情时不参与对应区间排名。</p>
-    <p>排名按涨跌幅从大到小分别排序，同值按代码升序。名次变化与上一个自然周期或上一个不重叠的滚动区间比较。最大回撤按收盘计算，含基期。超额为相对沪深 300 的涨幅差。</p>
+    <p>行业与概念按区间涨幅分别排名，同值按代码升序。名次变化与上一个自然周期或上一个不重叠的滚动区间比较。最大回撤按收盘计算，含基期。超额为相对沪深 300 的涨幅差。</p>
     <h3>成交与资金</h3><p>成交额、成交量、资金净流入逐日累加，缺任一天即留空。归档成交额按成交手数 × 100 × 均价估算。成交额倍数为本期日均成交额与此前 20 个交易日日均值之比。涨跌家数取所选日。</p>
     <p>资金净流入来自同花顺板块页面，无法识别特定账户或真实申赎。历史资金从首次取得快照开始积累。概念之间成分重叠，不可把各概念成交额或净流入直接加总。</p>
-    <h3>信号筛选</h3><p>短期启动要求日涨幅前十且月排名在后半区。趋势反转要求季度下跌、周月上涨。高位转弱要求季度排名前十、周日均跌。连续上升需连续三个交易日名次改善。放量要求单日成交额达到此前 20 日均值的两倍。</p>
+    <h3>信号筛选</h3><p>短期启动要求日涨幅前十且月排名在后半区。趋势反转要求季度下跌、周月上涨。高位转弱要求季度排名前十，周涨幅和日涨幅均为负。连续上升需连续三个交易日名次改善。放量要求单日成交额达到此前 20 日均值的两倍。</p>
     <h3>来源</h3><p><a href="https://q.10jqka.com.cn/thshy/" target="_blank" rel="noopener">同花顺行业</a> · <a href="https://q.10jqka.com.cn/gn/" target="_blank" rel="noopener">同花顺概念</a> · <a href="https://gu.qq.com/sh000300" target="_blank" rel="noopener">腾讯沪深 300</a> · <a href="https://github.com/dengliang68-sudo/market-data" target="_blank" rel="noopener">同口径历史归档</a> · <a href="https://github.com/kim010010110110100101101101/a-share-sector-radar/actions" target="_blank" rel="noopener">更新记录</a></p></div>`,
     );
   }
@@ -488,6 +505,11 @@
     const a = b.dataset;
     if (b.id === 'help' || 'info' in a) return help();
     if (b.classList.contains('close')) return dialog.close();
+    if ('detailPeriod' in a) {
+      detail(a.code, Number(a.dateIndex), Number(a.detailPeriod));
+      $('.periodgrid .selected').focus({ preventScroll: true });
+      return;
+    }
     if ('board' in a) return detail(a.board);
     if ('at' in a) return detail(a.code, +a.at);
     if ('csv' in a) return exportCSV();
