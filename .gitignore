@@ -1,0 +1,9 @@
+.cache/
+__pycache__/
+*.pyc
+.venv/
+docs/data/
+docs/offline.html
+node_modules/
+*.log
+.env
