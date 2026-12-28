@@ -10,13 +10,15 @@
 
 | 页面 | 适合查看 |
 | --- | --- |
-| [市场总览](https://kim010010110110100101101101.github.io/a-share-sector-radar/#home) | 上涨占比、涨平跌分布、沪深 300，以及行业和概念各自的领涨、领跌前 10 名 |
+| [市场总览](https://kim010010110110100101101101.github.io/a-share-sector-radar/#home) | 上证指数、创业板指数、行业涨跌分布、概念涨跌分布，以及行业和概念各自的领涨、领跌前 10 名 |
 | [行业板块](https://kim010010110110100101101101.github.io/a-share-sector-radar/#industry) · [概念板块](https://kim010010110110100101101101.github.io/a-share-sector-radar/#concept) | 按列排序、名称或代码搜索、信号筛选、导出筛选后的全部记录 |
 | [板块轮动](https://kim010010110110100101101101.github.io/a-share-sector-radar/#rotation) | 近 10 期的排名变化。点格子能看到该期详情 |
 | [资金监测](https://kim010010110110100101101101.github.io/a-share-sector-radar/#funds) | 同花顺资金净流入、成交额倍数、成交量、期末上涨和下跌家数 |
 | [历史复盘](https://kim010010110110100101101101.github.io/a-share-sector-radar/#history) | 在同一张表中并排查看各板块的日、周、月、季涨跌幅，排名按顶部选中的周期计算 |
 
 所有页面都能选择历史交易日，切换页面会保留所选日期。
+
+总览的两个指数显示所选交易日的收盘点位。涨跌幅默认与上一交易日收盘比较，切换周期后按所选区间计算。蓝色折线展示截至所选日期最近 20 个交易日的收盘走势，缺少数据时断开。
 
 列表默认使用精简视图。切换到「完整」可查看全部列，导出 CSV 时始终包含筛选结果的全部指标。右上角的月亮按钮可切换深色模式。浏览器会在本机记住这两项显示偏好。
 
@@ -34,7 +36,7 @@
 
 ## 来源和质量
 
-[同花顺行业](https://q.10jqka.com.cn/thshy/)与[同花顺概念](https://q.10jqka.com.cn/gn/)提供目录、详情、资金和涨跌分布。日线按同花顺指数代码获取。[腾讯沪深 300](https://gu.qq.com/sh000300)收盘日期作为交易日基准，盘中记录不参与当日统计。历史对照使用 [market-data 公开归档](https://github.com/dengliang68-sudo/market-data/tree/main/data) 中同花顺口径的收盘、成交量和均价。数据权利归各来源，公开接口可用性及覆盖范围可能变化。
+[同花顺行业](https://q.10jqka.com.cn/thshy/)与[同花顺概念](https://q.10jqka.com.cn/gn/)提供目录、详情、资金和涨跌分布。日线按同花顺指数代码获取。腾讯行情提供[上证指数](https://gu.qq.com/sh000001)、[创业板指](https://gu.qq.com/sz399006)和[沪深 300](https://gu.qq.com/sh000300)的日线。沪深 300 用作交易日与超额收益基准，盘中记录不参与当日统计。历史对照使用 [market-data 公开归档](https://github.com/dengliang68-sudo/market-data/tree/main/data) 中同花顺口径的收盘、成交量和均价。数据权利归各来源，公开接口可用性及覆盖范围可能变化。
 
 | CSV 来源标记 | 含义 |
 | --- | --- |
@@ -43,7 +45,7 @@
 | S | 同花顺概念汇总，只有当日涨跌幅和可用的净流入，等待后续日线补齐 |
 | A | 同口径日线归档，成交额按成交量（手）× 100 × 成交均价估算 |
 
-板块目录在 `data/catalog.json`，月度记录在 `data/history/YYYYMM.csv`，基准在 `data/benchmark.csv`，目标日与覆盖率在 `data/status.json`。按日期和指数代码去重，优先保留已确认日线。表格标明覆盖率和估算，数据口径面板列出当期未排名板块。
+板块目录在 `data/catalog.json`，月度记录在 `data/history/YYYYMM.csv`，总览指数在 `data/indices.csv`，基准在 `data/benchmark.csv`，目标日与覆盖率在 `data/status.json`。按日期和指数代码去重，优先保留已确认日线。表格标明覆盖率和估算，数据口径面板列出当期未排名板块。
 
 ## 更新与发布
 

@@ -22,6 +22,7 @@
   --down-bg: #e2f4ec;
   --meter: #98b6bf;
   --meter-bg: #e3ebef;
+  --trend: #517ca1;
   --radius: 15px;
 }
 :root[data-theme='dark'] {
@@ -46,6 +47,7 @@
   --down-bg: #163f38;
   --meter: #698997;
   --meter-bg: #334756;
+  --trend: #8eb8db;
 }
 #theme .sun,
 [data-theme='dark'] #theme .moon {
@@ -380,7 +382,7 @@ footer,
   gap: 18px;
 }
 .cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .twins {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -394,7 +396,8 @@ footer,
   min-width: 0;
 }
 .breadth {
-  padding: 20px 23px 18px;
+  container-type: inline-size;
+  padding: 20px 19px 18px;
 }
 .breadth .muted {
   font-size: 12px;
@@ -416,6 +419,21 @@ footer,
 .count span {
   font-size: 16px;
   font-weight: 600;
+}
+.index-card .count {
+  flex-wrap: wrap;
+}
+.index-change {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.index-change small {
+  margin-right: 5px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.index-trend {
+  color: var(--trend);
 }
 .strip {
   display: flex;
@@ -617,6 +635,9 @@ input::placeholder {
 .footnote {
   font-size: 12px;
   line-height: 1.8;
+}
+.footnote button {
+  color: var(--brand);
 }
 .ranking {
   padding-inline: 0;
@@ -1028,6 +1049,9 @@ dd {
   .twins {
     gap: 12px;
   }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .breadth {
     padding: 17px 16px;
   }
@@ -1167,7 +1191,6 @@ dd {
     margin-bottom: 13px;
   }
   .cards {
-    grid-template-columns: 1fr 1fr;
     gap: 9px;
   }
   .card {
@@ -1197,25 +1220,8 @@ dd {
   .breadth h3 {
     font-size: 13px;
   }
-  .breadth:last-child {
-    grid-column: span 2;
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0 24px;
-    align-items: center;
-  }
-  .breadth:last-child .count {
-    grid-area: 2/1;
-    margin: 3px 0 0;
-    gap: 9px;
-  }
-  .breadth:last-child .spark {
-    grid-column: 2;
-    grid-row: 1/3;
-    max-height: 43px;
-  }
-  .breadth:last-child .muted {
-    margin-left: 10px;
+  .index-trend {
+    height: 36px;
   }
   .twins {
     margin: 10px 0;
@@ -1314,6 +1320,44 @@ dd {
 
   .periodgrid b {
     font-size: 12px;
+  }
+}
+@container (max-width: 235px) {
+  .count {
+    gap: 6px;
+  }
+  .count strong {
+    font-size: 23px;
+  }
+  .count span {
+    font-size: 14px;
+  }
+  .index-change small {
+    font-size: 11px;
+    margin-right: 4px;
+  }
+}
+@container (max-width: 186px) {
+  .index-card .count {
+    display: block;
+    margin-block: 5px;
+  }
+  .count strong {
+    font-size: 21px;
+  }
+  .index-card .count strong {
+    display: block;
+  }
+  .count span {
+    font-size: 13px;
+  }
+  .index-change small {
+    margin-right: 7px;
+  }
+}
+@container (max-width: 145px) {
+  .breadth:not(.index-card) .count strong {
+    font-size: 18px;
   }
 }
 .dialog-body p,

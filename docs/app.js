@@ -117,7 +117,7 @@
       '<div class="empty">数据加载失败。请刷新页面，或使用 <a href="offline.html">单文件离线版</a>。</div>';
     return;
   }
-  const { dates, boards, ref, status } = data,
+  const { dates, boards, indices = {}, status } = data,
     E = Radar.engine(data),
     now = dates.indexOf(status.latest);
   const counts = Object.fromEntries(
@@ -219,8 +219,9 @@
     $('#health').innerHTML =
       `<button data-info>数据状态</button> · 北京时间 ${esc(status.checked.slice(0, 16).replace('T', ' '))} 检查 ${!$('#market') ? ' · <a href="offline.html" download="板块雷达.html">下载离线版</a>' : ''}`;
   }
-  function spark(values, large = false) {
-    const W = large ? 620 : 280,
+  function spark(values, symbol = 'detail') {
+    const large = symbol === 'detail',
+      W = large ? 620 : 280,
       H = large ? 160 : 52,
       raw = values.filter(finite);
     if (raw.length < 2) return '<div class="quiet">数据不足</div>';
@@ -234,13 +235,24 @@
       if (finite(v))
         line += (finite(values[i - 1]) ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' ';
     });
-    const tint = cls(raw.at(-1) - raw[0]),
-      id = 'gradient' + (large ? 'detail' : 'ref');
+    const tint = large ? cls(raw.at(-1) - raw[0]) : 'index-trend',
+      id = 'gradient' + symbol;
     return `<svg role="img" aria-label="收盘走势，最低 ${n(lo)}，最高 ${n(hi)}" class="spark ${tint}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity=".19"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
     ${raw.length === values.length ? `<path d="${line} L${W - 4} ${H} L4 ${H}Z" fill="url(#${id})"/>` : ''}
     <path d="${line}" fill="none" stroke="currentColor" stroke-linejoin="round" vector-effect="non-scaling-stroke" stroke-width="2"/>
     ${finite(values.at(-1)) ? `<circle cx="${W - 4}" cy="${y(values.at(-1))}" r="3" fill="currentColor"/>` : ''}</svg>`;
+  }
+  function indexCard(symbol, name) {
+    const closes = indices[symbol] || [],
+      close = closes[end],
+      change = Radar.indexReturn(closes, current.range),
+      trend = closes.slice(Math.max(0, end - 19), end + 1),
+      label = p === 0 ? '当日' : periodName();
+    return `<section class="card breadth index-card">
+    <div class="row"><h3>${name}</h3><span class="muted">${finite(close) ? `近 ${trend.length} 日走势` : '暂无收盘数据'}</span></div>
+    <div class="count"><strong>${n(close)}</strong><span class="index-change" title="${label}涨跌幅"><small>${label}</small>${color(change)}</span></div>
+    ${finite(close) ? spark(trend, symbol) : ''}</section>`;
   }
   function summary(k) {
     const list = current[k],
@@ -281,12 +293,10 @@
     return `<div class="empty">${t}</div>`;
   }
   function overview() {
-    return `<div class="cards">${summary('industry')}${summary('concept')}
-    <section class="card breadth"><div class="row"><h3>沪深 300</h3><span class="muted">近 ${Math.min(20, end + 1)} 日走势</span></div>
-    <div class="count"><strong>${n(ref[end])}</strong>${color(current.indexRet)}</div>
-    ${spark(ref.slice(Math.max(0, end - 19), end + 1))}</section></div>
+    return `<div class="cards">${indexCard('sh000001', '上证指数')}${indexCard('sz399006', '创业板指数')}
+    ${summary('industry')}${summary('concept')}</div>
     <div class="twins">${topPanel('industry')}${topPanel('concept')}</div>
-    <div class="footnote">超额为板块涨跌幅减同期沪深 300 涨跌幅，单位为百分点。</div>`;
+    <div class="footnote">超额为板块涨跌幅减去同期基准涨跌幅，单位为百分点。<button data-info>查看计算口径</button></div>`;
   }
   const toggles = () => axis('kind', Object.entries(labels), kind);
   const changeFields = ['pct', 'net'];
@@ -545,7 +555,7 @@
       .join('')}</div>
     <div class="row"><h3>${trendTitle}</h3><span class="muted">${timeline.length} 期${trend.some((v) => !finite(v)) ? ' · 缺数处断开' : ''}</span></div>
     <div class="chartkey muted">${bounds}</div>
-    <div class="detailchart">${spark(trend, true)}</div><div class="row muted"><span>${timeline.length ? dateLabel(dates[timeline[0]]) : ''}</span><span>${dateLabel(dates[at])}</span></div>
+    <div class="detailchart">${spark(trend)}</div><div class="row muted"><span>${timeline.length ? dateLabel(dates[timeline[0]]) : ''}</span><span>${dateLabel(dates[at])}</span></div>
     <h3 class="sub">${labelsByMode[selected]}统计</h3>
     <dl>${stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <p class="footnote">${s.summary ? '部分日期仅有公布的涨跌幅，缺少收盘点位，区间回报按日复合。' : ''}${s.estimated ? '历史成交额或其对比基期含均价估算。' : ''} 缺数显示为 —。</p>
@@ -567,11 +577,12 @@
     <p>实际参与排名的行业有 ${current.industry.length} 个，概念有 ${current.concept.length} 个。按当前跟踪名单复盘，无法还原历史上每次成分调整和修订。</p>
     ${unranked.length ? `<details><summary>未参与本期排名的板块（${unranked.length}）</summary><p>${unranked.map((b) => esc(b.name)).join('、')}</p></details>` : ''}
     <h3>区间计算</h3><p>自然周从周一开始，月和季度按公历划分，统计至所选交易日。滚动周期分别取 1、5、20、60 个交易日。区间回报以期初前一交易日收盘为基准。日涨跌优先采用已公布数值。只有汇总涨幅的交易日，如缺区间端点收盘价则按日复合。缺少日行情时不参与对应区间排名。</p>
+    <p>总览中的上证指数和创业板指数显示所选交易日收盘点位，涨跌幅随所选周期变化。折线为截至该日最近 20 个交易日的收盘走势，缺数处断开。</p>
     <p>行业与概念按区间涨幅分别排名，同值按代码升序。名次变化与上一个自然周期或上一个不重叠的滚动区间比较。最大回撤按收盘计算，含基期。超额为相对沪深 300 的涨幅差。</p>
     <h3>成交与资金</h3><p>成交额、成交量、资金净流入逐日累加，缺任一天即留空。归档成交额按成交手数 × 100 × 均价估算。成交额倍数为本期日均成交额与此前 20 个交易日日均值之比。涨跌家数取所选日。</p>
     <p>资金净流入来自同花顺板块页面，无法识别特定账户或真实申赎。历史资金从首次取得快照开始积累。精简列表中的成交额横条以筛选结果里的最大成交额为基准。概念之间成分重叠，不可把各概念成交额或净流入直接加总。</p>
     <h3>信号筛选</h3><p>短期启动要求日涨幅前十且月排名在后半区。趋势反转要求季度下跌、周月上涨。高位转弱要求季度排名前十，周涨幅和日涨幅均为负。连续上升需连续三个交易日名次改善。放量要求单日成交额达到此前 20 日均值的两倍。</p>
-    <h3>来源</h3><p><a href="https://q.10jqka.com.cn/thshy/" target="_blank" rel="noopener">同花顺行业</a> · <a href="https://q.10jqka.com.cn/gn/" target="_blank" rel="noopener">同花顺概念</a> · <a href="https://gu.qq.com/sh000300" target="_blank" rel="noopener">腾讯沪深 300</a> · <a href="https://github.com/dengliang68-sudo/market-data" target="_blank" rel="noopener">同口径历史归档</a> · <a href="https://github.com/kim010010110110100101101101/a-share-sector-radar/actions" target="_blank" rel="noopener">更新记录</a></p></div>`,
+    <h3>来源</h3><p><a href="https://q.10jqka.com.cn/thshy/" target="_blank" rel="noopener">同花顺行业</a> · <a href="https://q.10jqka.com.cn/gn/" target="_blank" rel="noopener">同花顺概念</a> · <a href="https://gu.qq.com/sh000001" target="_blank" rel="noopener">腾讯上证指数</a> · <a href="https://gu.qq.com/sz399006" target="_blank" rel="noopener">腾讯创业板指</a> · <a href="https://gu.qq.com/sh000300" target="_blank" rel="noopener">腾讯沪深 300</a> · <a href="https://github.com/dengliang68-sudo/market-data" target="_blank" rel="noopener">同口径历史归档</a> · <a href="https://github.com/kim010010110110100101101101/a-share-sector-radar/actions" target="_blank" rel="noopener">更新记录</a></p></div>`,
     );
   }
   function exportCSV() {

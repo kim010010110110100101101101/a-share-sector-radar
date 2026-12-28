@@ -19,6 +19,12 @@ const Radar = (() => {
     else while (base >= 0 && bucket(days[base], p) === bucket(days[end], p)) base--;
     return { base, end, days: end - base, p, rolling };
   }
+  function indexReturn(closes, { base, end }) {
+    const start = closes[base],
+      close = closes[end];
+    if (!finite(start) || !finite(close) || start <= 0 || close <= 0) return null;
+    return (close / start - 1) * 100;
+  }
   function change(rows, i) {
     const row = rows[i],
       prior = rows[i - 1];
@@ -102,9 +108,8 @@ const Radar = (() => {
     function period(end, p, rolling) {
       const key = [end, p, rolling].join('/');
       if (cache.has(key)) return cache.get(key);
-      const range = interval(days, end, p, rolling),
-        base = range.base;
-      const indexRet = base < 0 ? null : (data.ref[end] / data.ref[base] - 1) * 100;
+      const range = interval(days, end, p, rolling);
+      const indexRet = indexReturn(data.ref, range);
       const all = { industry: [], concept: [] };
       const byCode = new Map();
       for (const b of data.boards) {
@@ -157,6 +162,6 @@ const Radar = (() => {
     }
     return { period, ranked, trail, screen };
   }
-  return { engine, interval, change, stats, iso, bucket, periods, windows };
+  return { engine, interval, indexReturn, change, stats, iso, bucket, periods, windows };
 })();
 if (typeof module !== 'undefined') module.exports = Radar;

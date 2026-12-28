@@ -1,13 +1,59 @@
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path("scripts").resolve()))
-from refresh import match_snapshot, apply_kline, add_summary  # noqa: E402
-from snapshot import parse_page  # noqa: E402
+from refresh import (  # noqa: E402
+    add_summary,
+    apply_kline,
+    get_indices,
+    match_snapshot,
+    refresh_indices,
+)
+from snapshot import index_closes, parse_page  # noqa: E402
 
 
 class QuotesTest(unittest.TestCase):
+    @patch("snapshot.session_date", return_value="20261228")
+    @patch("snapshot.requests.get")
+    def test_index_closes(self, get, _cutoff):
+        rows = [
+            ["2026-12-23", "90", "nan"],
+            ["2026-12-24", "90", "inf"],
+            ["2026-12-25", "90", "0"],
+            ["2026-12-28", "90", "101.25"],
+            ["2026-12-29", "95", "103"],
+        ]
+        get.return_value.json.return_value = {"data": {"sz399006": {"day": rows}}}
+        self.assertEqual(index_closes("sz399006"), {"20261228": 101.25})
+        self.assertIn("param=sz399006,day", get.call_args.args[0])
+
+    @patch("refresh.index_closes")
+    def test_index_refresh_isolates_failures_and_preserves_dates(self, fetch):
+        days = ["20261225", "20261228"]
+        with (
+            TemporaryDirectory() as tmp,
+            patch("refresh.INDICES", Path(tmp) / "indices.csv") as file,
+        ):
+            fetch.side_effect = [
+                {"20261225": 100, "20261228": 101},
+                {"20261225": 200},
+                TimeoutError(),
+                {"20261228": 202, "20261229": 203},
+            ]
+            refresh_indices(days)
+            self.assertEqual(file.read_text().splitlines()[-1], "20261228,101,")
+            refresh_indices(days)
+            self.assertEqual(
+                get_indices(),
+                {
+                    "sh000001": {"20261225": 100, "20261228": 101},
+                    "sz399006": {"20261225": 200, "20261228": 202},
+                },
+            )
+
     def test_page(self):
         html = """<span class="board-xj arr-rise">101.00</span>
         <dt>昨收</dt><dd>100</dd><dt>板块涨幅</dt><dd>1.00%</dd>

@@ -1,5 +1,6 @@
 """Fetch dated index closes and the matching public sector snapshots."""
 
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,8 +10,8 @@ import source
 
 TZ = timezone(timedelta(hours=8))
 CATALOG = Path("data/catalog.json")
-BENCHMARK = (
-    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000300,day,,,640,qfq"
+INDEX_URL = (
+    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,640,qfq"
 )
 
 
@@ -19,18 +20,20 @@ def session_date():
     return (now if now.hour >= 16 else now - timedelta(days=1)).strftime("%Y%m%d")
 
 
-def benchmark():
+def index_closes(symbol):
     resp = requests.get(
-        BENCHMARK, headers={"Referer": "https://gu.qq.com/"}, timeout=25
+        INDEX_URL.format(symbol=symbol),
+        headers={"Referer": "https://gu.qq.com/"},
+        timeout=25,
     )
     resp.raise_for_status()
     cutoff = session_date()
-    raw = resp.json()["data"]["sh000300"]["day"]
+    raw = resp.json()["data"][symbol]["day"]
     quotes = {r[0].replace("-", ""): float(r[2]) for r in raw}
     return {
         day: value
         for day, value in sorted(quotes.items())
-        if day <= cutoff and value > 0
+        if day <= cutoff and math.isfinite(value) and value > 0
     }
 
 

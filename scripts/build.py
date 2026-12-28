@@ -4,7 +4,7 @@ import json
 import math
 from pathlib import Path
 from datetime import datetime
-from refresh import read_history, get_ref, CATALOG
+from refresh import read_history, get_ref, get_indices, CATALOG
 
 DOCS = Path("docs")
 
@@ -42,6 +42,10 @@ def dataset():
     return dict(
         dates=days,
         ref=[ref[d] for d in days],
+        indices={
+            symbol: [closes.get(d) for d in days]
+            for symbol, closes in get_indices().items()
+        },
         boards=list(boards.values()),
         status=status,
     )

@@ -13,10 +13,12 @@ from pathlib import Path
 import requests
 
 import source
-from snapshot import CATALOG, TZ, benchmark, collect, session_date
+from snapshot import CATALOG, TZ, collect, index_closes, session_date
 
 HISTORY = Path("data/history")
 INDEX = Path("data/benchmark.csv")
+INDICES = Path("data/indices.csv")
+OVERVIEW_SYMBOLS = ("sh000001", "sz399006")
 ARCHIVE = "https://raw.githubusercontent.com/dengliang68-sudo/market-data/main/data/ths_daily.parquet"
 FIELDS = [
     "date",
@@ -71,6 +73,37 @@ def get_ref():
         return {}
     with INDEX.open(encoding="utf8") as f:
         return {d: float(c) for d, c in list(csv.reader(f))[1:]}
+
+
+def get_indices():
+    series = {symbol: {} for symbol in OVERVIEW_SYMBOLS}
+    if not INDICES.exists():
+        return series
+    with INDICES.open(encoding="utf8", newline="") as f:
+        for row in csv.DictReader(f):
+            day = row["date"]
+            for symbol, closes in series.items():
+                if not row[symbol]:
+                    continue
+                value = float(row[symbol])
+                if not math.isfinite(value) or value <= 0 or day in closes:
+                    raise ValueError(f"Invalid index close: {symbol}/{day}")
+                closes[day] = value
+    return series
+
+
+def refresh_indices(days):
+    series = get_indices()
+    for symbol, closes in series.items():
+        try:
+            closes.update(index_closes(symbol))
+        except Exception as exc:
+            print(f"{symbol} 沿用已归档的收盘价: {exc}")
+        if days[-1] not in closes:
+            print(f"{symbol} 暂缺 {days[-1]} 收盘价")
+    # Keep an empty cell for missing sessions, never carry a prior close forward.
+    rows = [[day, *(series[s].get(day) for s in OVERVIEW_SYMBOLS)] for day in days]
+    write_csv(INDICES, [["date", *OVERVIEW_SYMBOLS], *rows])
 
 
 def directory(catalog):
@@ -313,7 +346,7 @@ def main():
         catalog = directory(catalog)
     calendar_ok = True
     try:
-        ref = benchmark()
+        ref = index_closes("sh000300")
         if len(ref) < 80 or (dates and max(ref) < max(dates)):
             raise ValueError("基准序列过短或过期")
         dates.update({d: v for d, v in ref.items() if d >= SINCE})
@@ -389,6 +422,7 @@ def main():
                 *notes,
                 file=f,
             )
+    refresh_indices(days)
     save(history, dates)
     CATALOG.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", "utf8")
     Path("data/status.json").write_text(

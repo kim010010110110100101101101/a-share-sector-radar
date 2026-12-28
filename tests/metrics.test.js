@@ -18,6 +18,16 @@ test('calendar boundaries, Monday and holiday gaps use the previous close', () =
   assert.equal(R.interval(days, 5, 2, true).base, -15);
   assert.equal(R.bucket('20241230', 1), R.bucket('20250103', 1));
 });
+test('overview index returns use the selected close and calendar or rolling base', () => {
+  const closes = [100, 95, 80, 120, 108, 110, 150];
+  almost(R.indexReturn(closes, R.interval(days, 4, 0, false)), -10);
+  almost(R.indexReturn(closes, R.interval(days, 4, 1, false)), 35);
+  almost(R.indexReturn(closes, R.interval(days, 4, 2, false)), 8);
+  almost(R.indexReturn(closes, R.interval(days, 5, 1, true)), 10);
+  assert.equal(R.indexReturn(closes, R.interval(days, 4, 3, true)), null);
+  assert.equal(R.indexReturn([100, null], { base: 0, end: 1 }), null);
+  assert.equal(R.indexReturn([null, 105], { base: 0, end: 1 }), null);
+});
 test('period totals and drawdown include the base price, not base volume', () => {
   const s = R.stats(board('a', [row(100), row(90), row(120), row(99)]), { end: 3, base: 0, days: 3 }, 2);
   almost(s.pct, -1);
@@ -80,6 +90,12 @@ test('published dataset invariants, rank uniqueness and bounds', () => {
   const engine = R.engine(data),
     end = data.dates.indexOf(data.status.latest);
   assert.ok(end > 60);
+  for (const symbol of ['sh000001', 'sz399006']) {
+    const closes = data.indices[symbol];
+    assert.equal(closes.length, data.dates.length);
+    assert.ok(closes.some(Number.isFinite));
+    assert.ok(closes.every((v) => v === null || (Number.isFinite(v) && v > 0)));
+  }
   assert.ok(data.boards.length >= 400);
   assert.equal(data.boards.filter((b) => b.rows.at(-1)).length, data.status.count);
   for (const rolling of [false, true]) {
