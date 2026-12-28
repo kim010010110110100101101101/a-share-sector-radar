@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f7fa">
+<title>板块雷达 · A 股行业与概念轮动</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23077569'/%3E%3Cpath d='M9 27V20M20 27V10M31 27V15' stroke='white' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+ <div class="wrap top">
+  <a class="brand" href="#home" data-view="home"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#087568"/><path d="M8 26V18M17 26V9M26 26V14" stroke="white" stroke-width="4.6"/><path d="M23.7 7H29V11H23.7Z" fill="#92e1cb"/></svg>板块雷达<span>A 股</span></a>
+  <div class="tools">
+   <button type="button" id="help" class="iconbtn" aria-label="数据与计算口径" title="数据与计算口径"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg><span>数据口径</span></button>
+   <a class="iconbtn git" title="项目源代码" aria-label="GitHub 仓库" href="https://github.com/kim010010110110100101101101/a-share-sector-radar" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .5A11.75 11.75 0 0 0 8.3 23.4c.6.1.8-.25.8-.57v-2.3c-3.3.7-4-1.4-4-1.4-.55-1.38-1.33-1.75-1.33-1.75-1.1-.74.08-.73.08-.73 1.2.09 1.85 1.24 1.85 1.24 1.07 1.84 2.82 1.3 3.51.99.11-.77.42-1.3.76-1.6-2.65-.29-5.42-1.32-5.42-5.87a4.6 4.6 0 0 1 1.22-3.2 4.26 4.26 0 0 1 .12-3.15s1-.32 3.26 1.22a11.5 11.5 0 0 1 5.96 0c2.27-1.54 3.26-1.22 3.26-1.22.66 1.65.24 2.87.12 3.15a4.6 4.6 0 0 1 1.22 3.2c0 4.56-2.78 5.57-5.43 5.87.43.37.8 1.09.8 2.2v3.2c0 .32.21.68.82.57A11.75 11.75 0 0 0 12 .5Z"/></svg></a>
+  </div>
+ </div>
+ <nav class="wrap" id="nav" aria-label="主要页面"></nav>
+</header>
+<main class="wrap">
+ <div id="controls"></div>
+ <section id="view" aria-live="polite"><div class="empty">正在载入板块日线…</div></section>
+</main>
+<footer class="wrap"><div id="health"></div><div>同花顺板块口径 · 红涨绿跌 · 仅供复盘研究</div></footer>
+<dialog id="drawer"><div class="dialog-head"><h2></h2><button aria-label="关闭" class="close" type="button">×</button></div><div class="dialog-body"></div></dialog>
+<script src="metrics.js"></script><script src="app.js"></script>
+</body>
+</html>
