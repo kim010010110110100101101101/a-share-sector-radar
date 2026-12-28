@@ -211,7 +211,7 @@
   }
   function topPanel(k) {
     const list = leaders[k] > 0 ? current[k] : [...current[k]].reverse();
-    const slice = list.slice(0, 8),
+    const slice = list.slice(0, 10),
       max = Math.max(...slice.map((r) => Math.abs(r.pct)), 0.01);
     return `<section class="card panel"><div class="row"><h2>${labels[k]}排行</h2>
     ${axis(

@@ -10,11 +10,13 @@
 
 | 页面 | 适合查看 |
 | --- | --- |
-| [市场总览](https://kim010010110110100101101101.github.io/a-share-sector-radar/#home) | 上涨占比、涨平跌分布、沪深 300 和两类板块的领涨领跌榜 |
+| [市场总览](https://kim010010110110100101101101.github.io/a-share-sector-radar/#home) | 上涨占比、涨平跌分布、沪深 300，以及行业和概念各自的领涨、领跌前 10 名 |
 | [行业板块](https://kim010010110110100101101101.github.io/a-share-sector-radar/#industry) · [概念板块](https://kim010010110110100101101101.github.io/a-share-sector-radar/#concept) | 按列排序、名称或代码搜索、信号筛选、导出筛选后的全部记录 |
 | [板块轮动](https://kim010010110110100101101101.github.io/a-share-sector-radar/#rotation) | 近 10 期的排名变化。点格子能看到该期详情 |
 | [资金监测](https://kim010010110110100101101101.github.io/a-share-sector-radar/#funds) | 同花顺资金净流入、成交额倍数、成交量、期末上涨和下跌家数 |
-| [历史复盘](https://kim010010110110100101101101.github.io/a-share-sector-radar/#history) | 横向比较四个周期，选择交易日后可在各页面间保留日期 |
+| [历史复盘](https://kim010010110110100101101101.github.io/a-share-sector-radar/#history) | 在同一张表中并排查看各板块的日、周、月、季涨跌幅，排名按顶部选中的周期计算 |
+
+所有页面都能选择历史交易日，切换页面会保留所选日期。
 
 点板块名称打开详情。切换四个周期可以查看各期涨跌幅、排名、走势、成交额和净流入。点分期明细的期末日期回到全市场复盘。看板底部可以下载包含当次数据的单文件 HTML。
 
