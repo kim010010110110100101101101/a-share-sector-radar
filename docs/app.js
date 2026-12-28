@@ -3,6 +3,49 @@
   const $ = (sel) => document.querySelector(sel),
     view = $('#view'),
     dialog = $('#drawer');
+
+  function remember(key, value) {
+    try {
+      localStorage.setItem('sector-radar.' + key, value);
+    } catch {}
+  }
+  const theme = $('#theme');
+  function setTheme(dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.setAttribute('aria-pressed', String(dark));
+    theme.title = dark ? '切换到浅色模式' : '切换到深色模式';
+    theme.querySelector('span').textContent = dark ? '浅色模式' : '深色模式';
+    $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement)
+      .getPropertyValue('--page')
+      .trim();
+  }
+  setTheme(document.documentElement.dataset.theme === 'dark');
+  theme.addEventListener('click', () => {
+    setTheme(document.documentElement.dataset.theme !== 'dark');
+    remember('theme', document.documentElement.dataset.theme);
+  });
+  let layout = 'simple';
+  try {
+    if (localStorage.getItem('sector-radar.layout') === 'full') layout = 'full';
+  } catch {}
+  const mobile = matchMedia('(max-width: 650px)');
+  const tablet = matchMedia('(max-width: 820px)');
+  // Let the page scroll normally whenever the entire table fits. Wide tables
+  // get their own scroll area so their headings and names stay in view.
+  const fitTable = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const fits = target.scrollWidth <= target.clientWidth + 1;
+      const showLatest = target.id === 'map' && !fits && target.classList.contains('fits');
+      target.classList.toggle('fits', fits);
+      if (showLatest) target.scrollLeft = target.scrollWidth;
+    }
+  });
+  function watchTable() {
+    fitTable.disconnect();
+    const el = $('#view .scroll');
+    if (el) fitTable.observe(el);
+  }
+
   const esc = (s) =>
     String(s).replace(
       /[&<>"']/g,
@@ -209,6 +252,7 @@
     <div class="strip"><i style="flex:${up}"></i><i style="flex:${flat}"></i><i style="flex:${down}"></i></div>
     <div class="row legend"><span class="pos">涨 ${up}</span><span>平 ${flat}</span><span class="neg">跌 ${down}</span></div></section>`;
   }
+  const rankLabel = (rank) => `<span class="rank ${rank <= 3 ? 'top-rank' : ''}">${rank}</span>`;
   function topPanel(k) {
     const list = leaders[k] > 0 ? current[k] : [...current[k]].reverse();
     const slice = list.slice(0, 10),
@@ -226,8 +270,8 @@
     ${
       slice
         .map(
-          (s, i) => `<div class="topline"><span class="rank">${i + 1}</span>${openBoard(s)}
-     <span class="bar"><i class="${cls(s.pct)}" style="width:${(Math.abs(s.pct) / max) * 100}%"></i></span>${color(s.pct)}${color(s.excess, '')}</div>`,
+          (s, i) => `<div class="topline">${rankLabel(i + 1)}${openBoard(s)}
+     <span class="bar"><i class="${cls(s.pct)}" style="width:${(Math.abs(s.pct) / max) * 100}%"></i></span>${color(s.pct)}<span class="secondary-value">${signed(s.excess, '')}</span></div>`,
         )
         .join('') || empty()
     }
@@ -245,7 +289,7 @@
     <div class="footnote">超额为板块涨跌幅减同期沪深 300 涨跌幅，单位为百分点。</div>`;
   }
   const toggles = () => axis('kind', Object.entries(labels), kind);
-  const changeFields = ['pct', 'excess', 'net', 'drawdown'];
+  const changeFields = ['pct', 'net'];
   const headers = {
     rank: '涨幅排名',
     name: '板块名称',
@@ -273,16 +317,50 @@
     if (key === 'name') return openBoard(r);
     if (!finite(v)) return '—';
     if (key === 'move')
-      return v === 0 ? '持平' : `<span class="${cls(v)}">${v > 0 ? '↑' : '↓'} ${Math.abs(v)}</span>`;
+      return v === 0
+        ? '持平'
+        : `<span class="move"><span class="${cls(v)}">${v > 0 ? '↑' : '↓'}</span> ${Math.abs(v)}</span>`;
+    if (key === 'excess' || key === 'drawdown') return signed(v, key === 'excess' ? '' : '%');
     if (changeFields.includes(key) || Radar.periods.includes(key))
-      return color(v, ['excess', 'net'].includes(key) ? '' : '%');
+      return color(v, key === 'net' ? '' : '%');
     if (key === 'rises') return v + ' / ' + current.range.days;
     if (key === 'ratio') return unit(v, '×');
     return n(v, ['rank', 'up', 'down'].includes(key) ? 0 : 2);
   }
+  function displayColumns() {
+    if (layout === 'full') return cols;
+    if (page === 'history') return ['rank', 'name', ...Radar.periods];
+    if (page === 'funds')
+      return mobile.matches
+        ? ['rank', 'name', 'net', 'pct']
+        : ['rank', 'name', 'net', 'pct', 'amount', 'ratio'];
+    if (mobile.matches) return ['rank', 'name', 'pct', 'move'];
+    if (tablet.matches) return ['rank', 'name', 'pct', 'move', 'amount'];
+    return ['rank', 'name', 'pct', 'move', 'excess', 'amount', 'ratio'];
+  }
+  function columnLabel(key) {
+    if (Radar.periods.includes(key)) return (rolling ? rolls : terms)[Radar.periods.indexOf(key)];
+    if (key === 'rank' && mobile.matches && layout === 'simple') return '排名';
+    if (key === 'pct' && !mobile.matches) return periodName() + '涨跌幅';
+    return headers[key];
+  }
+  function tableHeader(key) {
+    const active = key === sort;
+    const order = direction > 0 ? 'descending' : 'ascending';
+    const caption = columnLabel(key);
+    return `<th scope="col" data-col="${key}" ${active ? `aria-sort="${order}"` : ''}><button type="button" data-sort="${key}" class="${active ? 'sorted' : ''}" aria-label="按${key === 'rank' ? headers.rank : caption}排序">${caption}<span aria-hidden="true" class="sort-marker">${active ? (direction > 0 ? '↓' : '↑') : '↕'}</span></button></th>`;
+  }
+  function dataColumn(s, key, main, largest) {
+    let value = cell(s, key);
+    if (key === 'rank') value = rankLabel(s.rank);
+    if (key === 'amount' && largest > 0 && finite(s.amount))
+      value = `<span class="amount-cell"><span class="amount-track" aria-hidden="true"><i style="width:${(100 * s.amount) / largest}%"></i></span><span>${value}</span></span>`;
+    return `<td data-col="${key}" class="${main === key ? 'primary-value' : ''}">${value}</td>`;
+  }
   function tablePage() {
     const money = page === 'funds',
       historyPage = page === 'history';
+    // Export always includes all columns, independent of the reading layout.
     cols = money
       ? ['rank', 'name', 'net', 'pct', 'amount', 'ratio', 'volume', 'up', 'down']
       : historyPage
@@ -291,10 +369,24 @@
     const screen = money
       ? ''
       : `<select aria-label="多周期筛选" id="screen">${choice(screens, signal)}</select>`;
-    view.innerHTML = `<section class="card panel">
-    <div class="row tabletop"><div class="tools">${money || historyPage ? toggles() : `<h2>${labels[kind]}强弱榜</h2>`}<span id="matches" class="muted"></span></div>
-     <div class="tools">${screen}<input id="query" type="search" aria-label="搜索板块" placeholder="搜索名称 / 代码" value="${esc(q)}"><button class="plain" data-csv>导出 CSV</button></div></div>
-    <div class="footnote" id="tableNote"></div><div id="table"></div></section>`;
+    view.innerHTML = `<section class="card panel ranking">
+      <div class="row tabletop">
+        <div class="tools">${money || historyPage ? toggles() : `<h2>${labels[kind]}强弱榜</h2>`}<span id="matches" class="muted"></span></div>
+        ${axis(
+          'layout',
+          [
+            ['simple', '精简'],
+            ['full', '完整'],
+          ],
+          layout,
+        )}
+        <div class="tools table-actions">${screen}
+          <label class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="query" type="search" aria-label="搜索板块" placeholder="名称或代码" value="${esc(q)}"></label>
+          <button class="plain export" data-csv title="导出筛选后的全部记录和指标"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出 CSV</button>
+        </div>
+      </div>
+      <div class="footnote" id="tableNote"></div><div id="table"></div>
+    </section>`;
     $('#query').addEventListener('input', (e) => {
       q = e.target.value;
       show = 40;
@@ -302,10 +394,20 @@
     });
     drawTable();
   }
-  function drawTable() {
+  function drawTable(keepScroll = false) {
     const money = page === 'funds',
       needle = q.trim().toLowerCase();
-    const list = current[kind];
+    const list = current[kind],
+      shown = displayColumns();
+    const main = money ? 'net' : page === 'history' ? Radar.periods[p] : 'pct';
+    if (page === 'history' && sort === 'pct') sort = Radar.periods[p];
+    if (!shown.includes(sort)) {
+      sort = main;
+      direction = 1;
+    }
+    const prev = $('#table .scroll');
+    const previousLeft = prev?.scrollLeft ?? 0,
+      previousTop = prev?.scrollTop ?? 0;
     ordered = list.filter(
       (s) =>
         (s.name.toLowerCase().includes(needle) || s.code.includes(needle)) &&
@@ -327,25 +429,42 @@
     $('#matches').textContent = ordered.length + ' / ' + counts[kind];
     const nets = list.filter((s) => finite(s.net)).length;
     const coverage = list.filter((s) => finite(s.amount)).length;
-    $('#tableNote').textContent =
-      (money
-        ? `净流入覆盖 ${nets}/${list.length}，按同花顺资金口径，缺日不累计。涨跌家数取所选交易日。`
-        : page === 'history'
-          ? '选择上方日期回看日、周、月、季表现，排名按当前选中的周期计算。'
-          : '名次变化对比上一期。超额单位为百分点。') +
-      ` 成交额覆盖 ${coverage}/${list.length}。` +
-      (list.some((s) => s.estimated) ? '历史成交额或倍数含均价估算。' : '') +
-      ' 缺数显示为 —。';
+    const notes = [
+      money ? `净流入覆盖 ${nets}/${list.length}` : '',
+      page === 'history' ? `按${periodName()}涨幅排名` : '',
+      shown.includes('amount') && coverage < list.length ? `成交额覆盖 ${coverage}/${list.length}` : '',
+      shown.includes('amount') && list.some((s) => s.estimated) ? '历史成交额或对比基期含估算' : '',
+      money ? (layout === 'full' ? '家数取期末，缺日不累计' : '排名按涨幅计算') : '',
+      page === 'industry' || page === 'concept' ? '名次对比上一期' : '',
+    ].filter(Boolean);
+    $('#tableNote').textContent = notes.join('  ·  ');
+    const largest =
+      layout === 'simple' && !mobile.matches ? Math.max(0, ...ordered.map((s) => s.amount ?? 0)) : 0;
+    const label = page === 'history' ? 'history-list' : '';
     $('#table').innerHTML = ordered.length
-      ? `<div class="scroll"><table><thead><tr>${cols.map((k) => `<th scope="col"><button data-sort="${k}" class="${k === sort ? 'sorted' : ''}">${Radar.periods.includes(k) ? (rolling ? rolls : terms)[Radar.periods.indexOf(k)] : headers[k]} ${k === sort ? (direction > 0 ? '↓' : '↑') : '↕'}</button></th>`).join('')}</tr></thead>
-    <tbody>${ordered
-      .slice(0, show)
-      .map((s) => `<tr>${cols.map((k) => `<td>${cell(s, k)}</td>`).join('')}</tr>`)
-      .join('')}</tbody></table></div>
+      ? `<div class="scroll">
+      <table class="quotes ${layout} ${label}" aria-label="${names[page]} · ${periodName()}">
+        <thead><tr>${shown.map(tableHeader).join('')}</tr></thead>
+        <tbody>${ordered
+          .slice(0, show)
+          .map((s) => `<tr>${shown.map((k) => dataColumn(s, k, main, largest)).join('')}</tr>`)
+          .join('')}</tbody>
+      </table>
+    </div>
     ${ordered.length > show ? `<button class="more" data-more>再显示 ${Math.min(40, ordered.length - show)} 个 · 共 ${ordered.length} 个</button>` : ''}`
       : empty('没有符合条件的板块');
+    watchTable();
+    const next = $('#table .scroll');
+    if (next) {
+      next.scrollLeft = previousLeft;
+      if (keepScroll) next.scrollTop = previousTop;
+    }
   }
-
+  for (const media of [mobile, tablet]) {
+    media.addEventListener('change', () => {
+      if ($('#table')) drawTable();
+    });
+  }
   function rotation() {
     const packs = E.trail(end, p, rolling).reverse();
     const list = current[kind].slice(0, show);
@@ -373,6 +492,7 @@
     ${current[kind].length > show ? '<button class="more" data-more>显示更多板块</button>' : ''}`
     }
     <div class="footnote">每列为一期的最后交易日。点选名次查看当日板块详情。</div></section>`;
+    watchTable();
     if ($('#map')) $('#map').scrollLeft = $('#map').scrollWidth;
   }
   function modal(title, html) {
@@ -449,7 +569,7 @@
     <h3>区间计算</h3><p>自然周从周一开始，月和季度按公历划分，统计至所选交易日。滚动周期分别取 1、5、20、60 个交易日。区间回报以期初前一交易日收盘为基准。日涨跌优先采用已公布数值。只有汇总涨幅的交易日，如缺区间端点收盘价则按日复合。缺少日行情时不参与对应区间排名。</p>
     <p>行业与概念按区间涨幅分别排名，同值按代码升序。名次变化与上一个自然周期或上一个不重叠的滚动区间比较。最大回撤按收盘计算，含基期。超额为相对沪深 300 的涨幅差。</p>
     <h3>成交与资金</h3><p>成交额、成交量、资金净流入逐日累加，缺任一天即留空。归档成交额按成交手数 × 100 × 均价估算。成交额倍数为本期日均成交额与此前 20 个交易日日均值之比。涨跌家数取所选日。</p>
-    <p>资金净流入来自同花顺板块页面，无法识别特定账户或真实申赎。历史资金从首次取得快照开始积累。概念之间成分重叠，不可把各概念成交额或净流入直接加总。</p>
+    <p>资金净流入来自同花顺板块页面，无法识别特定账户或真实申赎。历史资金从首次取得快照开始积累。精简列表中的成交额横条以筛选结果里的最大成交额为基准。概念之间成分重叠，不可把各概念成交额或净流入直接加总。</p>
     <h3>信号筛选</h3><p>短期启动要求日涨幅前十且月排名在后半区。趋势反转要求季度下跌、周月上涨。高位转弱要求季度排名前十，周涨幅和日涨幅均为负。连续上升需连续三个交易日名次改善。放量要求单日成交额达到此前 20 日均值的两倍。</p>
     <h3>来源</h3><p><a href="https://q.10jqka.com.cn/thshy/" target="_blank" rel="noopener">同花顺行业</a> · <a href="https://q.10jqka.com.cn/gn/" target="_blank" rel="noopener">同花顺概念</a> · <a href="https://gu.qq.com/sh000300" target="_blank" rel="noopener">腾讯沪深 300</a> · <a href="https://github.com/dengliang68-sudo/market-data" target="_blank" rel="noopener">同口径历史归档</a> · <a href="https://github.com/kim010010110110100101101101/a-share-sector-radar/actions" target="_blank" rel="noopener">更新记录</a></p></div>`,
     );
@@ -492,6 +612,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   function render() {
+    fitTable.disconnect();
     current = E.ranked(end, p, rolling);
     link();
     header();
@@ -513,10 +634,22 @@
     if ('board' in a) return detail(a.board);
     if ('at' in a) return detail(a.code, +a.at);
     if ('csv' in a) return exportCSV();
+    if ('layout' in a) {
+      layout = a.layout;
+      remember('layout', layout);
+      document
+        .querySelectorAll('[data-layout]')
+        .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.layout === layout)));
+      return drawTable();
+    }
     if ('sort' in a) {
       direction = sort === a.sort ? -direction : ['rank', 'name'].includes(a.sort) ? -1 : 1;
       sort = a.sort;
-      return drawTable();
+      const table = $('#table');
+      if (table.getBoundingClientRect().top < 0) table.scrollIntoView({ block: 'start' });
+      drawTable();
+      table.querySelector('[data-sort="' + sort + '"]')?.focus({ preventScroll: true });
+      return;
     }
     if ('view' in a) {
       if (ev.ctrlKey || ev.metaKey) return;
@@ -541,11 +674,16 @@
       signal = '';
       q = '';
       show = 40;
-    } else if ('period' in a) p = +a.period;
-    else if ('mode' in a) rolling = a.mode === 'rolling';
+    } else if ('period' in a) {
+      p = +a.period;
+      if (page === 'history') {
+        sort = Radar.periods[p];
+        direction = 1;
+      }
+    } else if ('mode' in a) rolling = a.mode === 'rolling';
     else if ('more' in a) {
       show += 40;
-      return page === 'rotation' ? rotation() : drawTable();
+      return page === 'rotation' ? rotation() : drawTable(true);
     } else return;
     render();
   });
