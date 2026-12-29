@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   schedule:
+    - cron: '0 4 * * 1-5'  # 12:00 Asia/Shanghai
     - cron: '47 8 * * 1-5'
     - cron: '27 12 * * 1-5'
     - cron: '13 14 * * 1-5'
@@ -22,7 +23,28 @@ concurrency:
   group: radar-pages
   cancel-in-progress: false
 jobs:
+  noon:
+    if: github.event.schedule == '0 4 * * 1-5'
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      trading_day: ${{ steps.market.outputs.trading_day }}
+    steps:
+      - name: Check today's CSI 300 session
+        id: market
+        shell: bash
+        run: |
+          today=$(TZ=Asia/Shanghai date +%F)
+          latest=$(curl -fsS --retry 2 --max-time 25 -e 'https://gu.qq.com/' \
+            'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000300,day,,,2,qfq' |
+            jq -er '.data.sh000300.day[-1][0] | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))')
+          echo "Beijing date: $today, latest CSI 300 session: $latest"
+          if [[ "$latest" == "$today" ]]; then
+            echo "trading_day=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: noon
+    if: ${{ !cancelled() && (needs.noon.result == 'skipped' || needs.noon.outputs.trading_day == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -69,6 +91,7 @@ jobs:
           path: docs
   deploy:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
